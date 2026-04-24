@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ISS Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:     #0a0e1a;
+  --panel:  #111827;
+  --border: #1e2d45;
+  --accent: #00c8ff;
+  --orange: #ff6b35;
+  --green:  #4ade80;
+  --text:   #cdd9e8;
+  --dim:    #56687a;
+  --mono:   'Share Tech Mono', monospace;
+  --sans:   'Exo 2', sans-serif;
+}
+html, body { width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:var(--sans); }
+#app { display:flex; flex-direction:column; width:100%; height:100vh; }
+#hdr { flex:0 0 44px; display:flex; align-items:center; justify-content:space-between; padding:0 14px; background:var(--panel); border-bottom:1px solid var(--border); z-index:10; }
+#hdr-left { display:flex; align-items:center; gap:9px; font-family:var(--mono); font-size:12px; letter-spacing:.12em; color:var(--accent); text-transform:uppercase; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 6px var(--green); animation:blink 1.8s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+#hdr-right { display:flex; align-items:center; gap:14px; }
+#hdr-meta { font-family:var(--mono); font-size:11px; color:var(--dim); }
+#hdr-meta b { color:var(--accent); font-weight:normal; }
+#legend { display:flex; align-items:center; gap:10px; font-family:var(--mono); font-size:10px; color:var(--dim); }
+.leg { display:flex; align-items:center; gap:5px; }
+.leg-line { width:18px; height:0; border-top:2px dashed; }
+.leg-past { border-color:var(--accent); }
+.leg-fut  { border-color:var(--orange); }
+#map { flex:1 1 auto; min-height:0; background:#06090f; }
+#stats { flex:0 0 80px; display:flex; background:var(--panel); border-top:1px solid var(--border); z-index:10; }
+.st { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border-right:1px solid var(--border); padding:6px 4px; text-align:center; }
+.st:last-child { border-right:none; }
+.st-lbl { font-size:9px; text-transform:uppercase; letter-spacing:.1em; color:var(--dim); }
+.st-val { font-family:var(--mono); font-size:15px; color:var(--accent); line-height:1; }
+.st-unit { font-size:9px; color:var(--dim); }
+#v-vis { color:var(--orange); }
+#loading { position:fixed; inset:0; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; z-index:9999; transition:opacity .5s ease; }
+#loading.hidden { opacity:0; pointer-events:none; }
+.ring { width:38px; height:38px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.load-txt { font-family:var(--mono); font-size:11px; letter-spacing:.2em; color:var(--dim); }
+.leaflet-container { background:#06090f !important; }
+.leaflet-control-attribution { background:rgba(10,14,26,.85) !important; color:var(--dim) !important; font-size:9px !important; }
+.leaflet-control-attribution a { color:var(--dim) !important; }
+.leaflet-control-zoom a { background:var(--panel) !important; border-color:var(--border) !important; color:var(--text) !important; }
+.leaflet-control-zoom a:hover { background:var(--border) !important; }
+.leaflet-popup-content-wrapper { background:var(--panel) !important; border:1px solid var(--border) !important; border-radius:6px !important; color:var(--text) !important; box-shadow:0 4px 20px rgba(0,0,0,.7) !important; }
+.leaflet-popup-tip { background:var(--panel) !important; }
+.leaflet-popup-content { margin:10px 14px !important; font-size:12px !important; line-height:1.8 !important; }
+@media (max-width:520px) { .st-val{font-size:12px} #hdr-left{font-size:10px} #legend{display:none} #stats{flex:0 0 68px} }
+</style>
+</head>
+<body>
+<div id="loading"><div class="ring"></div><div class="load-txt">ACQUISITION EN COURS</div></div>
+<div id="app">
+  <div id="hdr">
+    <div id="hdr-left"><div class="dot"></div>ISS &mdash; Station Spatiale Internationale &mdash; F4HXN.fr </div>
+    <div id="hdr-right">
+      <div id="legend">
+        <div class="leg"><div class="leg-line leg-past"></div><span>Pass&eacute; 45min</span></div>
+        <div class="leg"><div class="leg-line leg-fut"></div><span>Futur 45min</span></div>
+      </div>
+      <div id="hdr-meta">MAJ <b id="t-upd">--:--:--</b></div>
+    </div>
+  </div>
+  <div id="map"></div>
+  <div id="stats">
+    <div class="st"><span class="st-lbl">Latitude</span><span class="st-val" id="v-lat">--</span><span class="st-unit">&deg;</span></div>
+    <div class="st"><span class="st-lbl">Longitude</span><span class="st-val" id="v-lon">--</span><span class="st-unit">&deg;</span></div>
+    <div class="st"><span class="st-lbl">Altitude</span><span class="st-val" id="v-alt">--</span><span class="st-unit">km</span></div>
+    <div class="st"><span class="st-lbl">Vitesse</span><span class="st-val" id="v-spd">--</span><span class="st-unit">km/h</span></div>
+    <div class="st"><span class="st-lbl">Visibilite</span><span class="st-val" id="v-vis">--</span><span class="st-unit">&nbsp;</span></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var API = 'https://api.wheretheiss.at/v1/satellites/25544';
+
+  /* ── Carte ── */
+  var map = L.map('map', { center: [20, 0], zoom: 2 });
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 10
+  }).addTo(map);
+
+  /* ── Icône ── */
+  var issIcon = L.divIcon({
+    className: '',
+    html: '<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">'
+        + '<circle cx="19" cy="19" r="16" fill="rgba(0,200,255,.08)" stroke="#00c8ff" stroke-width="1.5"/>'
+        + '<circle cx="19" cy="19" r="4.5" fill="#00c8ff"/>'
+        + '<circle cx="19" cy="19" r="4.5" fill="#00c8ff" opacity=".35"><animate attributeName="r" from="4.5" to="13" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" from=".35" to="0" dur="2s" repeatCount="indefinite"/></circle>'
+        + '<line x1="1" y1="19" x2="37" y2="19" stroke="#00c8ff" stroke-width="1" opacity=".3"/>'
+        + '<line x1="19" y1="1" x2="19" y2="37" stroke="#00c8ff" stroke-width="1" opacity=".3"/>'
+        + '</svg>',
+    iconSize: [38, 38], iconAnchor: [19, 19], popupAnchor: [0, -22]
+  });
+
+  var marker   = L.marker([0, 0], { icon: issIcon }).addTo(map);
+  var pastLine = L.polyline([], { color: '#00c8ff', weight: 2, opacity: 0.7, dashArray: '6 5' }).addTo(map);
+  var futLine  = L.polyline([], { color: '#ff6b35', weight: 2, opacity: 0.7, dashArray: '6 5' }).addTo(map);
+
+  /* ── Normalisation longitude depuis une ancre ── */
+  function normalize(coords, anchorLon, backwards) {
+    if (!coords.length) return [];
+    var arr = backwards ? coords.slice().reverse() : coords.slice();
+    var ref = anchorLon, out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var lon = arr[i][1];
+      var d = lon - ref;
+      if (d >  180) lon -= 360;
+      if (d < -180) lon += 360;
+      out.push([arr[i][0], lon]);
+      ref = lon;
+    }
+    return backwards ? out.reverse() : out;
+  }
+
+  /* ── Trajectoire via API timestamps ── */
+  /* 15 points passé + 15 points futur, toutes les 3 minutes = ±45 min */
+  function fetchTrajectory(nowTs, curLon) {
+    var past_ts = [], fut_ts = [];
+    for (var i = 15; i >= 1; i--) past_ts.push(nowTs - i * 180);
+    for (var j = 1; j <= 15; j++) fut_ts.push(nowTs + j * 180);
+
+    var allTs = past_ts.concat(fut_ts);
+    var url = API + '/positions?timestamps=' + allTs.join(',') + '&units=kilometers';
+
+    fetch(url)
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (positions) {
+        if (!Array.isArray(positions) || !positions.length) return;
+
+        var pastRaw = [], futRaw = [];
+        positions.forEach(function (p) {
+          var pt = [p.latitude, p.longitude];
+          if (p.timestamp <= nowTs) pastRaw.push(pt);
+          else                      futRaw.push(pt);
+        });
+
+        pastLine.setLatLngs(normalize(pastRaw, curLon, true));
+        futLine.setLatLngs(normalize(futRaw,   curLon, false));
+      })
+      .catch(function (e) {
+        console.warn('Trajectoire indisponible :', e.message);
+      });
+  }
+
+  /* ── UI ── */
+  function updateUI(d) {
+    document.getElementById('v-lat').textContent = (+d.latitude).toFixed(2);
+    document.getElementById('v-lon').textContent = (+d.longitude).toFixed(2);
+    document.getElementById('v-alt').textContent = (+d.altitude).toFixed(0);
+    document.getElementById('v-spd').textContent = (+d.velocity).toFixed(0);
+    document.getElementById('v-vis').textContent = d.visibility === 'daylight' ? 'Jour' : 'Nuit';
+    document.getElementById('t-upd').textContent = new Date().toLocaleTimeString('fr-FR');
+    marker.setLatLng([d.latitude, d.longitude]);
+    marker.bindPopup(
+      '<b style="color:#00c8ff">ISS</b><br>'
+      + 'Lat : ' + (+d.latitude).toFixed(3)  + '&deg;<br>'
+      + 'Lon : ' + (+d.longitude).toFixed(3) + '&deg;<br>'
+      + 'Alt : ' + (+d.altitude).toFixed(1)  + ' km<br>'
+      + 'Vitesse : ' + (+d.velocity).toFixed(0) + ' km/h<br>'
+      + 'Visibilite : ' + (d.visibility === 'daylight' ? 'Jour' : 'Nuit')
+    );
+  }
+
+  /* ── Boucle ── */
+  var boot = true;
+  var tick = 0;
+
+  function refresh() {
+    fetch(API)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        updateUI(d);
+
+        /* Trajectoire : 1re fois puis toutes les 30s */
+        if (boot || ++tick >= 6) {
+          tick = 0;
+          fetchTrajectory(d.timestamp, d.longitude);
+        }
+
+        if (boot) {
+          boot = false;
+          map.setView([d.latitude, d.longitude], 2);
+          var ov = document.getElementById('loading');
+          ov.classList.add('hidden');
+          setTimeout(function () { ov.style.display = 'none'; }, 600);
+        }
+      })
+      .catch(function () {
+        document.getElementById('t-upd').textContent = 'Erreur';
+        if (boot) {
+          boot = false;
+          var ov = document.getElementById('loading');
+          ov.classList.add('hidden');
+          setTimeout(function () { ov.style.display = 'none'; }, 600);
+        }
+      });
+  }
+
+  refresh();
+  setInterval(refresh, 5000);
+
+})();
+</script>
+</body>
+</html>

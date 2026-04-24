@@ -1,0 +1,273 @@
+<!-- ISS TRACKER v4 – Position seule, sans trajectoire
+     Bloc "HTML personnalisé" WordPress (Gutenberg) -->
+
+<style>
+#iss-wp-wrap {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background: #ffffff;
+  border: 1px solid #dde3e9;
+  border-radius: 10px;
+  overflow: hidden;
+  max-width: 900px;
+  margin: 2em auto;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+}
+#iss-wp-header {
+  background: #0076a5;
+  color: #fff;
+  padding: 13px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#iss-wp-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+.iss-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  background: rgba(255,255,255,0.18);
+  padding: 4px 11px;
+  border-radius: 20px;
+}
+.iss-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #5DCAA5;
+  animation: iss-blink 1.5s infinite;
+}
+@keyframes iss-blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+#iss-wp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  background: #f5f8fa;
+  border-bottom: 1px solid #dde3e9;
+}
+.iss-s {
+  flex: 1;
+  min-width: 100px;
+  padding: 10px 14px;
+  border-right: 1px solid #dde3e9;
+}
+.iss-s:last-child { border-right: none; }
+.iss-s small {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #9aa5b0;
+  margin-bottom: 3px;
+}
+.iss-s strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1c2733;
+}
+#iss-map-wrap { position: relative; }
+#iss-wp-map {
+  width: 100%;
+  height: 430px;
+  display: block;
+  background: #dce8f0;
+}
+#iss-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #dce8f0;
+  font-size: 14px;
+  color: #0076a5;
+  z-index: 999;
+}
+#iss-wp-footer {
+  padding: 8px 16px;
+  font-size: 11px;
+  color: #9aa5b0;
+  background: #f5f8fa;
+  border-top: 1px solid #dde3e9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#iss-wp-footer a { color: #0076a5; text-decoration: none; }
+@media(max-width:560px){
+  #iss-wp-map { height: 280px; }
+  .iss-s { min-width: 80px; padding: 8px 10px; }
+}
+</style>
+
+<div id="iss-wp-wrap">
+  <div id="iss-wp-header">
+    <h3>Station Spatiale Internationale &ndash; Position en direct</h3>
+    <div class="iss-badge">
+      <span class="iss-dot"></span>
+      <span>LIVE &bull; toutes les 5 s</span>
+    </div>
+  </div>
+
+  <div id="iss-wp-stats">
+    <div class="iss-s"><small>Latitude</small>              <strong id="iLat">—</strong></div>
+    <div class="iss-s"><small>Longitude</small>             <strong id="iLon">—</strong></div>
+    <div class="iss-s"><small>Altitude</small>              <strong id="iAlt">—</strong></div>
+    <div class="iss-s"><small>Vitesse</small>               <strong id="iVel">—</strong></div>
+    <div class="iss-s"><small>Visibilit&eacute;</small>     <strong id="iVis">—</strong></div>
+    <div class="iss-s"><small>Mise &agrave; jour</small>    <strong id="iTime">—</strong></div>
+  </div>
+
+  <div id="iss-map-wrap">
+    <div id="iss-loading">Chargement de la carte&hellip;</div>
+    <div id="iss-wp-map"></div>
+  </div>
+
+  <div id="iss-wp-footer">
+    <span style="display:flex;align-items:center;gap:5px;">
+      <span style="display:inline-block;width:20px;border-top:2px dashed #0076a5;"></span>
+      Trajectoire pass&eacute;e
+    </span>
+    <span style="display:flex;align-items:center;gap:5px;">
+      <span style="display:inline-block;width:20px;border-top:2px dashed #c0392b;"></span>
+      Trajectoire future
+    </span>
+    <span style="margin-left:auto;">
+      Source&#160;: <a href="https://wheretheiss.at" target="_blank" rel="noopener">wheretheiss.at</a>
+      &nbsp;&bull;&nbsp;
+      Fond de carte&#160;: <a href="https://openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>
+      &nbsp;&bull;&nbsp;
+      R&eacute;alisation&#160;: <a href="https://f4hxn.fr" target="_blank" rel="noopener">F4HXN</a>
+    </span>
+  </div>
+</div>
+
+<script>
+(function () {
+
+  /* ---- Injection CSS Leaflet ---- */
+  if (!document.getElementById('iss-leaflet-css')) {
+    var lnk  = document.createElement('link');
+    lnk.id   = 'iss-leaflet-css';
+    lnk.rel  = 'stylesheet';
+    lnk.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+    document.head.appendChild(lnk);
+  }
+
+  /* ---- Chargement JS Leaflet ---- */
+  function loadLeaflet(cb) {
+    if (window.L && window.L.map) { cb(); return; }
+    var s    = document.createElement('script');
+    s.src    = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    s.onload = cb;
+    document.body.appendChild(s);
+  }
+
+  /* ---- Init carte ---- */
+  function initMap() {
+    var loader = document.getElementById('iss-loading');
+
+    var map = L.map('iss-wp-map', {
+      center: [20, 0], zoom: 2,
+      zoomControl: true,
+      attributionControl: false
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12 }).addTo(map);
+    L.control.attribution({ prefix: false })
+      .addAttribution('&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>')
+      .addTo(map);
+
+    /* Icone ISS */
+    var marker = L.marker([0, 0], {
+      icon: L.divIcon({
+        html: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44">'
+            + '<circle cx="22" cy="22" r="5.5" fill="#c0392b" stroke="#fff" stroke-width="1.5"/>'
+            + '<rect x="4"    y="19.5" width="36" height="5"  rx="2.5" fill="#0076a5"/>'
+            + '<rect x="19.5" y="4"    width="5"  height="36" rx="2.5" fill="#0076a5"/>'
+            + '<rect x="1"  y="18" width="8" height="8" rx="1.5" fill="#005580"/>'
+            + '<rect x="35" y="18" width="8" height="8" rx="1.5" fill="#005580"/>'
+            + '<rect x="18" y="1"  width="8" height="8" rx="1.5" fill="#005580"/>'
+            + '<rect x="18" y="35" width="8" height="8" rx="1.5" fill="#005580"/>'
+            + '</svg>',
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        className: ''
+      }),
+      zIndexOffset: 1000
+    }).addTo(map);
+
+    marker.bindTooltip('ISS', { permanent: false, direction: 'top', offset: [0, -26] });
+
+    var pastLine = L.polyline([], { color: '#0076a5', weight: 2,   opacity: 0.8, dashArray: '7,4' }).addTo(map);
+    var futLine  = L.polyline([], { color: '#c0392b', weight: 1.5, opacity: 0.6, dashArray: '4,6' }).addTo(map);
+
+    function split(pts) {
+      var segs = [[]];
+      for (var i = 0; i < pts.length; i++) {
+        if (i > 0 && Math.abs(pts[i][1] - pts[i-1][1]) > 180) segs.push([]);
+        segs[segs.length - 1].push(pts[i]);
+      }
+      return segs;
+    }
+
+    /* ---- Fetch position + trajectoire réelle ---- */
+    function fetchISS() {
+      var nowSec = Math.floor(Date.now() / 1000);
+      var ts = [];
+      for (var m = -45; m <= 45; m += 2) ts.push(nowSec + m * 60);
+
+      var p1 = fetch('https://api.wheretheiss.at/v1/satellites/25544')
+                .then(function(r) { return r.json(); });
+      var p2 = fetch('https://api.wheretheiss.at/v1/satellites/25544/positions?timestamps=' + ts.join(','))
+                .then(function(r) { return r.json(); });
+
+      Promise.all([p1, p2])
+        .then(function(res) {
+          var d = res[0], traj = res[1];
+          if (loader) loader.style.display = 'none';
+
+          document.getElementById('iLat').textContent  = d.latitude.toFixed(4)  + '\u00b0';
+          document.getElementById('iLon').textContent  = d.longitude.toFixed(4) + '\u00b0';
+          document.getElementById('iAlt').textContent  = d.altitude.toFixed(1)  + ' km';
+          document.getElementById('iVel').textContent  = Math.round(d.velocity / 3.6) + ' m/s';
+          document.getElementById('iVis').textContent  = d.visibility === 'daylight' ? 'Jour' : 'Nuit';
+          document.getElementById('iTime').textContent = new Date().toLocaleTimeString('fr-FR');
+
+          marker.setLatLng([d.latitude, d.longitude]);
+
+          var pastPts = [], futPts = [];
+          traj.forEach(function(p) {
+            var pt = [p.latitude, p.longitude];
+            if (p.timestamp <= nowSec) pastPts.push(pt);
+            else futPts.push(pt);
+          });
+          pastLine.setLatLngs(split(pastPts));
+          futLine.setLatLngs(split(futPts));
+        })
+        .catch(function() {
+          document.getElementById('iTime').textContent = 'Erreur r\u00e9seau';
+        });
+    }
+
+    fetchISS();
+    setInterval(fetchISS, 10000);
+  }
+
+  /* ---- Démarrage ---- */
+  function start() { loadLeaflet(initMap); }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+
+})();
+</script>
